@@ -1,0 +1,7 @@
+/target/
+*.bak
+*.new
+*.rej
+*.orig
+/vai_manual_xz_short.pdf
+/vai_manual_xz_short.tex

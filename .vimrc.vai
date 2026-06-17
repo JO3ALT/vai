@@ -1,0 +1,76 @@
+" VAI: Vim AI Assistant
+" Copy this block into ~/.vimrc and adjust g:vai_command if needed.
+
+let g:vai_command = get(g:, 'vai_command', expand('~/bin/vai'))
+
+command! Review  execute "'x,'zwrite !" . shellescape(g:vai_command) . " review"
+command! Explain execute "'x,'zwrite !" . shellescape(g:vai_command) . " explain"
+command! Proof   execute "'x,'zwrite !" . shellescape(g:vai_command) . " proof"
+
+function! VaiRefactor() abort
+  let l:file = expand('%:p')
+  if empty(l:file)
+    echoerr 'vai refactor: current buffer has no file name'
+    return
+  endif
+
+  let l:start = line("'x")
+  let l:end = line("'z")
+  if l:start <= 0 || l:end <= 0
+    echoerr 'vai refactor: marks x and z are required'
+    return
+  endif
+  if l:start > l:end
+    let [l:start, l:end] = [l:end, l:start]
+  endif
+
+  let l:patch = '/tmp/vai-refactor.patch'
+  let l:old = tempname()
+  let l:new = tempname()
+
+  execute l:start . ',' . l:end . 'write! ' . fnameescape(l:old)
+  silent execute l:start . ',' . l:end . 'write !' . shellescape(g:vai_command) . ' refactor > ' . shellescape(l:patch)
+  if v:shell_error
+    execute 'edit ' . fnameescape(l:patch)
+    echoerr 'vai refactor failed'
+    return
+  endif
+  if getfsize(l:patch) <= 0
+    echo 'vai refactor: no changes'
+    return
+  endif
+
+  let l:patch_output = system('patch -s -o ' . shellescape(l:new) . ' ' . shellescape(l:old) . ' ' . shellescape(l:patch))
+  if v:shell_error
+    execute 'edit ' . fnameescape(l:patch)
+    echoerr 'patch failed: ' . l:patch_output
+    return
+  endif
+
+  execute 'write! ' . fnameescape(l:file . '.bak')
+
+  let l:new_lines = readfile(l:new)
+  if empty(l:new_lines)
+    let l:new_lines = ['']
+  endif
+
+  if l:start == 1 && l:end == line('$')
+    %delete _
+    call setline(1, l:new_lines[0])
+    if len(l:new_lines) > 1
+      call append(1, l:new_lines[1:])
+    endif
+  else
+    execute l:start . ',' . l:end . 'delete _'
+    call append(l:start - 1, l:new_lines)
+  endif
+
+  write
+  edit!
+  call delete(l:old)
+  call delete(l:new)
+  echo 'vai refactor: wrote ' . l:file . ' and backup ' . l:file . '.bak'
+endfunction
+
+command! Refactor call VaiRefactor()
+
